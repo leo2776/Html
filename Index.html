@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IntroLab — YouTube 開頭片尾製作器</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Bebas+Neue&family=Permanent+Marker&family=VT323&family=Noto+Sans+TC:wght@300;400;500;700;900&family=Archivo+Black&family=Anton&family=Russo+One&family=Bungee&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0a0a0f; --bg-2:#14141c; --card:#1a1a24; --border:#2a2a35;
+  --accent:#ff3366; --highlight:#ffbe0b; --success:#06ffa5;
+  --muted:#8b8b9e; --fg:#ffffff;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font-family:'Space Grotesk','Noto Sans TC',sans-serif;overflow-x:hidden}
+.bg-grid{position:fixed;inset:0;z-index:0;pointer-events:none;background-image:linear-gradient(rgba(255,255,255,0.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.025) 1px,transparent 1px);background-size:80px 80px;mask-image:radial-gradient(ellipse at center,black 30%,transparent 80%)}
+.bg-glow{position:fixed;border-radius:50%;filter:blur(120px);opacity:0.35;z-index:0;pointer-events:none}
+.bg-glow-1{width:600px;height:600px;background:var(--accent);top:-200px;left:-200px;animation:float1 18s ease-in-out infinite}
+.bg-glow-2{width:500px;height:500px;background:var(--success);bottom:-200px;right:-200px;animation:float2 22s ease-in-out infinite}
+.bg-glow-3{width:400px;height:400px;background:var(--highlight);top:30%;right:10%;opacity:0.15;animation:float3 25s ease-in-out infinite}
+@keyframes float1{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(200px,150px) scale(1.1)}}
+@keyframes float2{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-200px,-150px) scale(1.2)}}
+@keyframes float3{0%,100%{transform:translate(0,0)}50%{transform:translate(-100px,100px)}}
+.reveal{opacity:0;transform:translateY(40px);transition:opacity 0.8s ease,transform 0.8s ease}
+.reveal.in{opacity:1;transform:none}
+.btn-primary{background:var(--accent);color:#fff;font-weight:600;padding:14px 28px;border-radius:10px;border:none;cursor:pointer;transition:all 0.3s;letter-spacing:0.05em;box-shadow:0 8px 24px rgba(255,51,102,0.3);display:inline-flex;align-items:center;gap:8px}
+.btn-primary:hover{background:#ff1a52;transform:translateY(-2px);box-shadow:0 12px 30px rgba(255,51,102,0.4)}
+.btn-ghost{background:transparent;color:var(--fg);border:1px solid var(--border);padding:14px 28px;border-radius:10px;cursor:pointer;transition:all 0.3s}
+.btn-ghost:hover{border-color:var(--accent);background:rgba(255,51,102,0.1)}
+.template-card{position:relative;cursor:pointer;transition:all 0.4s cubic-bezier(0.16,1,0.3,1);overflow:hidden;border-radius:20px;border:1px solid var(--border);background:var(--card)}
+.template-card:hover{transform:translateY(-8px);border-color:var(--accent);box-shadow:0 30px 60px rgba(255,51,102,0.2)}
+.template-card .preview{aspect-ratio:16/9;position:relative;overflow:hidden;background:#000}
+.canvas-frame{aspect-ratio:16/9;width:100%;position:relative;overflow:hidden;border-radius:16px;box-shadow:0 0 0 1px rgba(255,255,255,0.05),0 30px 80px rgba(0,0,0,0.6),0 0 100px rgba(255,51,102,0.1);container-type:inline-size}
+.canvas-outer{max-width:1280px;margin:0 auto}
+.editable{cursor:pointer;position:relative;transition:filter 0.2s,outline 0.2s;outline:2px dashed transparent;outline-offset:6px}
+.editable:hover{outline-color:var(--success);filter:drop-shadow(0 0 12px rgba(6,255,165,0.6))}
+.editable-hint{position:absolute;top:-26px;left:50%;transform:translateX(-50%);background:var(--success);color:#000;padding:2px 8px;font-size:11px;border-radius:4px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity 0.2s;font-family:'Space Grotesk',sans-serif;font-weight:600;z-index:100}
+.editable:hover .editable-hint{opacity:1}
+.toolbar-btn{padding:8px 12px;border-radius:8px;background:transparent;color:var(--muted);border:1px solid var(--border);cursor:pointer;transition:all 0.2s;font-weight:500;font-size:13px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.toolbar-btn:hover{border-color:var(--accent);color:var(--fg)}
+.toolbar-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%) translateY(100px);background:var(--success);color:#000;padding:12px 24px;border-radius:8px;font-weight:600;z-index:1000;transition:transform 0.4s cubic-bezier(0.16,1,0.3,1);box-shadow:0 20px 40px rgba(6,255,165,0.3)}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.toast.loading{background:var(--highlight)}
+.preview-mini-wrap{width:100%;height:100%;position:absolute;inset:0;overflow:hidden;container-type:inline-size}
+.preview-mini-wrap .editable-hint{display:none}
+.preview-mini-wrap .editable{outline:none !important;cursor:default}
+.cutout-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:2000;display:none;align-items:center;justify-content:center;backdrop-filter:blur(8px)}
+.cutout-overlay.show{display:flex}
+.cutout-box{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:32px 40px;text-align:center;max-width:360px}
+.cutout-spinner{width:48px;height:48px;border:4px solid var(--border);border-top-color:var(--success);border-radius:50%;margin:0 auto 16px;animation:spin 0.8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.decoration-layer{position:absolute;inset:0;z-index:50;pointer-events:none}
+.added-decoration{position:absolute;width:9cqw;height:9cqw;cursor:move;pointer-events:auto;user-select:none;-webkit-user-select:none;display:flex;align-items:center;justify-content:center;z-index:50;transition:filter 0.2s,transform 0.15s,opacity 0.2s}
+.added-decoration:hover{filter:drop-shadow(0 0 10px rgba(6,255,165,0.7))}
+.added-decoration.dragging{cursor:grabbing;z-index:60}
+.added-decoration svg{width:100%;height:100%;filter:drop-shadow(0 4px 12px rgba(0,0,0,0.35))}
+.added-decoration img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 12px rgba(0,0,0,0.35))}
+.added-decoration .deco-remove{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:#ff3366;color:#fff;border:2px solid #fff;font-size:13px;line-height:1;cursor:pointer;opacity:0;transition:opacity 0.2s;display:flex;align-items:center;justify-content:center;font-weight:bold}
+.added-decoration:hover .deco-remove{opacity:1}
+.custom-panel{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:24px;margin-top:24px}
+.custom-label{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px;display:block}
+.color-row{display:flex;gap:8px;flex-wrap:wrap}
+.color-swatch{width:36px;height:36px;border-radius:10px;cursor:pointer;border:2px solid transparent;transition:all 0.2s;position:relative}
+.color-swatch:hover{transform:scale(1.1)}
+.color-swatch.active{border-color:#fff;box-shadow:0 0 0 2px var(--accent)}
+.color-swatch.custom{background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);overflow:hidden;position:relative}
+.color-swatch.custom input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.shape-row{display:flex;gap:8px}
+.shape-btn{width:44px;height:44px;border-radius:10px;background:var(--bg-2);border:1px solid var(--border);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.2s;color:var(--muted)}
+.shape-btn:hover{border-color:var(--accent);color:#fff}
+.shape-btn.active{border-color:var(--success);color:var(--success);background:rgba(6,255,165,0.08)}
+.deco-panel{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:24px;margin-top:24px}
+.deco-cat{padding:6px 14px;border-radius:8px;font-size:13px;font-weight:500;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;transition:all 0.2s}
+.deco-cat:hover{color:#fff;border-color:var(--accent)}
+.deco-cat.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.deco-scroll-wrap{max-height:360px;overflow-y:auto;overflow-x:hidden;padding-right:8px;scrollbar-width:thin;scrollbar-color:var(--border) var(--bg-2)}
+.deco-scroll-wrap::-webkit-scrollbar{width:8px}
+.deco-scroll-wrap::-webkit-scrollbar-track{background:var(--bg-2);border-radius:8px}
+.deco-scroll-wrap::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px}
+.deco-scroll-wrap::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+.deco-item{aspect-ratio:1;border-radius:12px;background:var(--bg-2);border:1px solid var(--border);cursor:pointer;transition:all 0.2s;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;color:var(--muted)}
+.deco-item:hover{border-color:var(--success);color:var(--success);transform:translateY(-2px);background:rgba(6,255,165,0.05)}
+.deco-item svg{width:60%;height:60%}
+.deco-item .deco-name{font-size:11px;font-weight:500}
+.deco-upload{aspect-ratio:1;border-radius:12px;background:linear-gradient(135deg,rgba(255,51,102,0.1),rgba(6,255,165,0.1));border:2px dashed var(--accent);cursor:pointer;transition:all 0.2s;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;color:var(--accent);position:relative;overflow:hidden}
+.deco-upload:hover{background:rgba(255,51,102,0.1);transform:translateY(-2px)}
+.deco-upload input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.deco-upload svg{width:50%;height:50%}
+.deco-upload .deco-name{font-size:11px;font-weight:600}
+.sound-toggle{position:fixed;bottom:20px;right:20px;width:44px;height:44px;border-radius:50%;background:var(--card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:100;transition:all 0.2s}
+.sound-toggle:hover{border-color:var(--accent)}
+.sound-toggle.muted{opacity:0.4}
+.home-tab{padding:10px 24px;border-radius:10px;font-weight:600;font-size:15px;cursor:pointer;transition:all 0.2s;border:1px solid var(--border);background:var(--card);color:var(--muted)}
+.home-tab:hover{color:#fff;border-color:var(--accent)}
+.home-tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+/* === 圖片模板 === */
+.tpl-neon{background:#08080f;font-family:'Bebas Neue',sans-serif;position:relative;width:100%;height:100%;overflow:hidden}
+.tpl-neon .bg-effect{position:absolute;inset:0;background:radial-gradient(ellipse at 30% 50%,rgba(255,51,102,0.25),transparent 50%),radial-gradient(ellipse at 70% 50%,rgba(6,255,165,0.15),transparent 50%)}
+.tpl-neon .grid-lines{position:absolute;inset:0;background-image:linear-gradient(rgba(255,51,102,0.18) 1px,transparent 1px),linear-gradient(90deg,rgba(255,51,102,0.18) 1px,transparent 1px);background-size:60px 60px;mask-image:linear-gradient(to bottom,transparent,black 20%,black 80%,transparent);animation:gridMove 20s linear infinite}
+@keyframes gridMove{from{background-position:0 0}to{background-position:60px 60px}}
+.tpl-neon .scanline{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:scan 4s linear infinite}
+@keyframes scan{0%{top:0;opacity:0}10%{opacity:1}90%{opacity:1}100%{top:100%;opacity:0}}
+.tpl-neon .avatar-ring{position:relative;padding:6px;display:inline-block}
+.tpl-neon .avatar-ring::before{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,var(--accent),var(--success),var(--highlight),var(--accent));animation:rotate 4s linear infinite}
+.tpl-neon .avatar-ring::after{content:'';position:absolute;inset:3px;border-radius:50%;background:#08080f}
+.tpl-neon .avatar-ring img{position:relative;z-index:2;border-radius:50%;display:block;width:100%;height:100%;object-fit:cover}
+@keyframes rotate{to{transform:rotate(360deg)}}
+.tpl-neon .channel-name{font-family:'Archivo Black',sans-serif;font-weight:900;letter-spacing:0.05em;background:linear-gradient(180deg,#fff 0%,#aaa 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 20px rgba(255,51,102,0.5));font-size:9cqw;line-height:1}
+.tpl-neon .tagline{font-family:'Space Grotesk',sans-serif;color:var(--highlight);letter-spacing:0.3em;font-weight:500;font-size:1.8cqw}
+.tpl-neon .sub-btn{background:var(--accent);color:#fff;font-family:'Archivo Black',sans-serif;letter-spacing:0.1em;box-shadow:0 0 30px rgba(255,51,102,0.6),0 4px 0 rgba(0,0,0,0.3);border:2px solid #fff;animation:pulse 2s ease-in-out infinite;display:inline-block;padding:0.8em 1.6em;border-radius:0.5em;font-size:1.6cqw}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+.tpl-neon .thanks-text{font-family:'Archivo Black',sans-serif;background:linear-gradient(90deg,var(--accent),var(--highlight));-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:0.05em;line-height:0.95}
+.tpl-minimal{background:linear-gradient(135deg,#fafaf5 0%,#ebe5d6 100%);color:#1a1a1a;font-family:'Space Grotesk',sans-serif;position:relative;width:100%;height:100%;overflow:hidden}
+.tpl-minimal .avatar-circle img{border-radius:50%;border:4px solid #1a1a1a;width:100%;height:100%;object-fit:cover;display:block}
+.tpl-minimal .channel-name{font-family:'Archivo Black',sans-serif;letter-spacing:-0.02em;color:#0a0a0f;font-size:7cqw;line-height:0.95}
+.tpl-minimal .tagline{font-weight:300;color:#6a6a6a;font-size:1.6cqw}
+.tpl-minimal .sub-btn{background:#0a0a0f;color:#fafaf5;font-weight:600;letter-spacing:0.15em;padding:0.8em 1.6em;border-radius:0;display:inline-block;font-size:1.3cqw}
+.tpl-minimal .thanks-text{font-family:'Archivo Black',sans-serif;color:#0a0a0f;letter-spacing:-0.02em;font-size:5.5cqw;line-height:0.95}
+.tpl-minimal .deco-num{font-family:'Archivo Black',sans-serif;color:rgba(26,26,26,0.07);font-size:30cqw;line-height:0.8;position:absolute;pointer-events:none}
+.tpl-retro{background:linear-gradient(135deg,#2d1b4e 0%,#5e2a7e 50%,#c33764 100%);font-family:'VT323',monospace;color:#ffbe0b;position:relative;width:100%;height:100%;overflow:hidden}
+.tpl-retro .scanlines{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,0.2) 0px,rgba(0,0,0,0.2) 2px,transparent 2px,transparent 4px);pointer-events:none}
+.tpl-retro .avatar-square img{border-radius:8px;border:4px solid #ffbe0b;width:100%;height:100%;object-fit:cover;display:block;box-shadow:0 0 30px rgba(255,190,11,0.4);filter:saturate(1.2)}
+.tpl-retro .channel-name{font-family:'VT323',monospace;color:#ffbe0b;text-shadow:3px 3px 0 #c33764,-2px -2px 0 #06ffa5;letter-spacing:0.05em;font-size:7cqw;line-height:1}
+.tpl-retro .tagline{color:#fff;letter-spacing:0.2em;font-size:1.8cqw}
+.tpl-retro .sub-btn{background:#ffbe0b;color:#2d1b4e;font-family:'VT323',monospace;border:3px solid #fff;box-shadow:4px 4px 0 #2d1b4e;padding:0.4em 1.2em;border-radius:4px;display:inline-block;font-size:1.6cqw}
+.tpl-retro .thanks-text{font-family:'VT323',monospace;color:#ffbe0b;text-shadow:3px 3px 0 #c33764,-2px -2px 0 #06ffa5;font-size:5cqw;line-height:0.95}
+.tpl-retro .rec-badge{position:absolute;top:20px;left:20px;display:flex;align-items:center;gap:8px;font-family:'VT323',monospace;color:#ff3366;font-size:1.5rem;z-index:5}
+.tpl-retro .rec-dot{width:12px;height:12px;background:#ff3366;border-radius:50%;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:0.3}}
+.tpl-bubble{background:linear-gradient(135deg,#ffe0ec 0%,#c8e7ff 50%,#fff5d6 100%);color:#5a3a5a;font-family:'Permanent Marker',cursive;position:relative;width:100%;height:100%;overflow:hidden}
+.tpl-bubble .bubbles{position:absolute;inset:0;pointer-events:none}
+.tpl-bubble .bubble{position:absolute;border-radius:50%;background:rgba(255,255,255,0.4);animation:floatBubble 8s ease-in-out infinite}
+@keyframes floatBubble{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-20px) rotate(180deg)}}
+.tpl-bubble .avatar-circle img{border-radius:50%;border:6px solid #ff6b9d;box-shadow:0 8px 0 #ff6b9d,0 12px 30px rgba(255,107,157,0.4);width:100%;height:100%;object-fit:cover;display:block}
+.tpl-bubble .channel-name{font-family:'Permanent Marker',cursive;color:#ff6b9d;text-shadow:3px 3px 0 #ffd60a,5px 5px 0 rgba(0,0,0,0.1);transform:rotate(-2deg);display:inline-block;font-size:6cqw;line-height:1.1}
+.tpl-bubble .tagline{font-family:'Permanent Marker',cursive;color:#6bb6ff;transform:rotate(1deg);display:inline-block;font-size:2cqw}
+.tpl-bubble .sub-btn{background:#ff6b9d;color:#fff;font-family:'Permanent Marker',cursive;border-radius:30px;border:3px solid #fff;box-shadow:0 6px 0 #d44a7d,0 8px 20px rgba(255,107,157,0.5);padding:0.6em 1.6em;display:inline-block;font-size:1.6cqw}
+.tpl-bubble .thanks-text{font-family:'Permanent Marker',cursive;color:#ff6b9d;text-shadow:3px 3px 0 #ffd60a;transform:rotate(-2deg);display:inline-block;font-size:5cqw;line-height:1.1}
+
+/* === 影片範本 === */
+.vt-container{background:#0f0f0f;width:100%;height:100%;position:relative;overflow:hidden;font-family:'Roboto','Noto Sans TC',sans-serif}
+.vt-player{position:absolute;top:5%;left:5%;right:5%;height:55%;background:#000;border-radius:12px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.5);cursor:pointer}
+.vt-player img{width:100%;height:100%;object-fit:cover}
+.vt-progress{position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(255,255,255,0.2)}
+.vt-progress-bar{height:100%;background:var(--accent);width:30%;transition:width 0.3s}
+.vt-channel-row{position:absolute;top:63%;left:5%;right:5%;display:flex;align-items:center;gap:12px}
+.vt-avatar{width:48px;height:48px;border-radius:50%;overflow:hidden;flex-shrink:0;border:2px solid #333;position:relative}
+.vt-avatar img{width:100%;height:100%;object-fit:cover}
+.vt-ch-name{color:#fff;font-size:14px;font-weight:500;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vt-sub-btn{background:#cc0000;color:#fff;border:none;padding:7px 16px;border-radius:20px;font-size:14px;font-weight:500;cursor:pointer;transition:all 0.3s;letter-spacing:0.5px;position:relative}
+.vt-sub-btn.subscribed{background:#272727;color:#aaa;animation:subPulse 0.5s ease}
+@keyframes subPulse{0%{transform:scale(1)}30%{transform:scale(1.15)}60%{transform:scale(0.95)}100%{transform:scale(1)}}
+.vt-bell-btn{background:#272727;color:#fff;border:none;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all 0.3s;position:relative}
+.vt-bell-btn.ringing{animation:bellShake 0.6s ease}
+@keyframes bellShake{0%,100%{transform:rotate(0)}20%{transform:rotate(15deg)}40%{transform:rotate(-12deg)}60%{transform:rotate(8deg)}80%{transform:rotate(-5deg)}}
+.vt-bell-badge{position:absolute;top:-2px;right:-2px;background:#cc0000;color:#fff;font-size:9px;font-weight:bold;width:16px;height:16px;border-radius:50%;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity 0.3s}
+.vt-bell-btn.ringing .vt-bell-badge{opacity:1}
+.vt-actions{position:absolute;top:78%;left:5%;right:5%;display:flex;gap:12px}
+.vt-act-btn{background:#272727;color:#fff;border:none;padding:8px 16px;border-radius:20px;font-size:13px;font-weight:500;cursor:pointer;transition:all 0.3s;display:flex;align-items:center;gap:6px}
+.vt-act-btn.liked{background:#06ffa5;color:#000;animation:likePop 0.4s ease}
+@keyframes likePop{0%{transform:scale(1)}50%{transform:scale(1.2)}100%{transform:scale(1)}}
+.vt-act-btn.shared{background:#3ea6ff;color:#000;animation:sharePop 0.4s ease}
+@keyframes sharePop{0%{transform:scale(1)}50%{transform:scale(1.15)}100%{transform:scale(1)}}
+.vt-mouse{position:absolute;width:24px;height:24px;z-index:100;opacity:0;pointer-events:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.5))}
+.vt-mouse svg{width:100%;height:100%}
+  .vt-ripple{position:absolute;border-radius:50%;border:2px solid #fff;animation:rippleExpand 0.6s ease-out forwards;pointer-events:none;z-index:99}
+@keyframes rippleExpand{0%{width:0;height:0;opacity:1}100%{width:80px;height:80px;opacity:0;transform:translate(-40px,-40px)}}
+.vt-particle{position:absolute;width:8px;height:8px;border-radius:50%;pointer-events:none;z-index:101;animation:particleFly 0.8s ease-out forwards}
+@keyframes particleFly{0%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(var(--tx),var(--ty)) scale(0)}}
+.vt-heart{position:absolute;font-size:20px;pointer-events:none;z-index:101;animation:heartFloat 1s ease-out forwards}
+@keyframes heartFloat{0%{opacity:1;transform:translateY(0) scale(0.5)}50%{opacity:1;transform:translateY(-40px) scale(1.2)}100%{opacity:0;transform:translateY(-80px) scale(0.8)}}
+.vt-thanks{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity 0.5s;z-index:102;pointer-events:none;background:rgba(0,0,0,0.7)}
+.vt-thanks.show{opacity:1}
+.vt-thanks-text{font-family:'Archivo Black',sans-serif;font-size:5cqw;color:#fff;text-align:center;line-height:1.1;text-shadow:0 0 30px rgba(255,51,102,0.5)}
+.vt-thanks-text .sub-line{font-size:2cqw;color:var(--highlight);margin-top:1cqw;display:block;letter-spacing:0.2em}
+
+/* 點讚風暴 */
+.vt-like-storm{background:linear-gradient(135deg,#1a0a2a 0%,#0a3d3a 100%)}
+.vt-like-storm .vt-player{top:10%;height:50%}
+.vt-like-counter{position:absolute;top:63%;left:50%;transform:translateX(-50%);color:#fff;font-family:'Archivo Black',sans-serif;font-size:4cqw;text-shadow:0 0 20px rgba(6,255,165,0.5);z-index:5}
+.vt-like-counter .num{color:var(--success);transition:transform 0.2s}
+.vt-like-counter .num.bump{animation:numBump 0.3s ease}
+@keyframes numBump{0%{transform:scale(1)}50%{transform:scale(1.3)}100%{transform:scale(1)}}
+
+/* 訂閱大成功 */
+.vt-celebration{background:radial-gradient(circle at center,#1a1a1a,#000)}
+.vt-celebration .vt-player{top:10%;height:50%}
+.vt-sub-celebration{position:absolute;top:63%;left:50%;transform:translateX(-50%);color:#fff;font-family:'Archivo Black',sans-serif;font-size:3cqw;text-align:center;z-index:5;opacity:0;transition:opacity 0.3s}
+.vt-sub-celebration.show{opacity:1}
+.vt-big-check{position:absolute;top:25%;left:50%;transform:translateX(-50%) scale(0);width:20cqw;height:20cqw;color:#06ffa5;z-index:103;opacity:0;pointer-events:none}
+.vt-big-check.show{animation:bigCheckPop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards}
+@keyframes bigCheckPop{0%{transform:translateX(-50%) scale(0);opacity:0}100%{transform:translateX(-50%) scale(1);opacity:1}}
+.vt-confetti{position:absolute;width:10px;height:14px;z-index:104;pointer-events:none;animation:confettiFall 2s linear forwards}
+@keyframes confettiFall{0%{transform:translateY(-20px) rotate(0);opacity:1}100%{transform:translateY(60vh) rotate(720deg);opacity:0}}
+
+/* 留言與點讚 */
+.vt-comment-box{position:absolute;top:75%;left:5%;right:5%;display:flex;gap:8px;z-index:5}
+.vt-comment-input{flex:1;background:#121212;border:1px solid #333;border-radius:20px;padding:8px 16px;color:#fff;font-size:13px;display:flex;align-items:center}
+.vt-comment-input .typing-cursor{display:inline-block;width:2px;height:14px;background:var(--accent);margin-left:2px;animation:cursorBlink 1s infinite}
+@keyframes cursorBlink{50%{opacity:0}}
+.vt-comment-send{background:#06ffa5;color:#000;border:none;padding:8px 16px;border-radius:20px;font-size:13px;font-weight:600;cursor:pointer}
+.vt-comment-item{position:absolute;left:5%;right:15%;background:#1a1a1a;border-radius:12px;padding:8px 12px;display:flex;gap:8px;align-items:center;z-index:4;opacity:0;transform:translateY(-10px);transition:all 0.3s}
+.vt-comment-item.show{opacity:1;transform:translateY(0)}
+.vt-comment-item .vt-avatar{width:24px;height:24px;border:none}
+.vt-comment-item .vt-text{color:#fff;font-size:12px}
+.vt-comment-list{position:absolute;top:82%;left:5%;right:5%;display:flex;flex-direction:column;gap:8px;z-index:4}
+
+/* 雙擊愛心 */
+.vt-double-tap{background:#000}
+.vt-double-tap .vt-player{top:5%;height:75%}
+.vt-double-tap .vt-actions{top:84%}
+.vt-big-heart{position:absolute;top:30%;left:50%;transform:translateX(-50%) scale(0);color:var(--accent);font-size:20cqw;z-index:103;opacity:0;pointer-events:none;filter:drop-shadow(0 0 20px rgba(255,51,102,0.8))}
+.vt-big-heart.show{animation:bigHeartPop 1s ease-out forwards}
+@keyframes bigHeartPop{0%{transform:translateX(-50%) scale(0);opacity:0}30%{transform:translateX(-50%) scale(1.2);opacity:1}80%{transform:translateX(-50%) scale(1);opacity:1}100%{transform:translateX(-50%) scale(1.4);opacity:0}}
+
+/* 下載按鈕 */
+.download-bar{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px;margin-top:20px}
+.dl-btn{flex:1;padding:16px 20px;border-radius:12px;border:none;cursor:pointer;font-weight:700;font-size:15px;transition:all 0.3s;display:flex;align-items:center;justify-content:center;gap:10px;min-height:56px;min-width:200px}
+.dl-btn:hover{transform:translateY(-2px);filter:brightness(1.1)}
+.dl-btn-png{background:linear-gradient(135deg,#06ffa5,#00d9ff);color:#000}
+.dl-btn-jpg{background:linear-gradient(135deg,#ffbe0b,#ff6b35);color:#000}
+.dl-btn-webm{background:linear-gradient(135deg,#ff3366,#9b5de5);color:#fff}
+.dl-btn-play{background:linear-gradient(135deg,#3ea6ff,#06ffa5);color:#000}
+.dl-btn-code{background:linear-gradient(135deg,#9b5de5,#3ea6ff);color:#fff}
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="bg-glow bg-glow-1"></div>
+<div class="bg-glow bg-glow-2"></div>
+<div class="bg-glow bg-glow-3"></div>
+
+<section id="home" class="relative z-10">
+  <nav class="px-6 md:px-10 py-6 flex justify-between items-center max-w-7xl mx-auto">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#ff3366] to-[#ffbe0b] flex items-center justify-center font-black text-lg">I</div>
+      <div>
+        <div class="text-lg font-bold tracking-tight">IntroLab</div>
+        <div class="text-xs text-[var(--muted)]">YouTube 開頭片尾工坊</div>
+      </div>
+    </div>
+  </nav>
+
+  <header class="px-6 md:px-10 pt-8 pb-16 max-w-6xl mx-auto text-center">
+    <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 mb-6 reveal">
+      <span class="w-2 h-2 rounded-full bg-[var(--success)] animate-pulse"></span>
+      <span class="text-sm text-[var(--muted)]">AI 去背 · 5 種影片範本 · 24 種素材 · 圖片+影片匯出</span>
+    </div>
+    <h1 class="text-5xl md:text-7xl lg:text-8xl font-black leading-[0.95] tracking-tight mb-6 reveal">
+      做出讓人
+      <span class="relative inline-block">
+        <span class="relative z-10 bg-gradient-to-r from-[#ff3366] via-[#ffbe0b] to-[#06ffa5] bg-clip-text text-transparent">捨不得滑掉</span>
+        <svg class="absolute -bottom-1 left-0 w-full" viewBox="0 0 300 20" fill="none" preserveAspectRatio="none">
+          <path d="M2 14 Q 150 2, 298 14" stroke="#ff3366" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+        </svg>
+      </span>
+      <br>的 YouTube 開頭
+    </h1>
+    <p class="text-base md:text-xl text-[var(--muted)] max-w-2xl mx-auto mb-8 leading-relaxed reveal">
+      上傳頭像自動 AI 去背。5 種動態影片範本互動音效,匯出 PNG、JPG 或 WebM 影片。
+    </p>
+    <div class="flex flex-wrap items-center justify-center gap-4 reveal">
+      <a href="#templates" class="btn-primary">開始製作<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <button onclick="openCleanWindow()" class="btn-ghost">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"/></svg>
+        開啟乾淨網頁下載
+      </button>
+    </div>
+  </header>
+
+  <section id="templates" class="px-6 md:px-10 py-8 max-w-7xl mx-auto">
+    <div class="flex flex-wrap items-center justify-center gap-3 mb-10 reveal">
+      <button class="home-tab active" data-tab="image" onclick="switchHomeTab('image')">圖片範本（4）</button>
+      <button class="home-tab" data-tab="video" onclick="switchHomeTab('video')">影片範本（5）</button>
+    </div>
+    <div id="image-templates" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+    <div id="video-templates" class="grid grid-cols-1 md:grid-cols-2 gap-6 hidden"></div>
+  </section>
+
+  <section class="px-6 md:px-10 py-16 max-w-7xl mx-auto">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div class="reveal p-8 rounded-2xl border border-[var(--border)] bg-[var(--card)]">
+        <div class="w-12 h-12 rounded-xl bg-[var(--success)]/10 flex items-center justify-center mb-5"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#06ffa5" stroke-width="2.5"><path d="M16 8a4 4 0 11-8 0 4 4 0 018 0zM4 20a8 8 0 0116 0"/></svg></div>
+        <h3 class="text-xl font-bold mb-2">AI 自動去背</h3>
+        <p class="text-sm text-[var(--muted)] leading-relaxed">上傳頭像後 AI 模型自動去除背景,不需要綠幕,直接得到乾淨去背圖。</p>
+      </div>
+      <div class="reveal p-8 rounded-2xl border border-[var(--border)] bg-[var(--card)]">
+        <div class="w-12 h-12 rounded-xl bg-[var(--accent)]/10 flex items-center justify-center mb-5"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ff3366" stroke-width="2.5"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></div>
+        <h3 class="text-xl font-bold mb-2">5 種影片範本</h3>
+        <p class="text-sm text-[var(--muted)] leading-relaxed">訂閱序列、點讚風暴、大成功慶祝、留言互動、雙擊愛心,任你選擇匯出。</p>
+      </div>
+      <div class="reveal p-8 rounded-2xl border border-[var(--border)] bg-[var(--card)]">
+        <div class="w-12 h-12 rounded-xl bg-[var(--highlight)]/10 flex items-center justify-center mb-5"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffbe0b" stroke-width="2.5"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg></div>
+        <h3 class="text-xl font-bold mb-2">圖片+影片匯出</h3>
+        <p class="text-sm text-[var(--muted)] leading-relaxed">PNG、JPG 靜態圖片,WebM 動態影片,三種格式任你選,直接放進剪輯軟體。</p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="px-6 md:px-10 py-12 border-t border-[var(--border)] mt-8">
+    <div class="max-w-7xl mx-auto text-sm text-[var(--muted)] text-center">IntroLab · YouTube 影片開頭片尾工坊</div>
+  </footer>
+</section>
+
+<section id="editor" class="hidden relative z-10 min-h-screen">
+  <div class="sticky top-0 z-50 backdrop-blur-xl bg-[var(--bg)]/80 border-b border-[var(--border)]">
+      <div class="px-4 md:px-6 py-3 flex items-center justify-between gap-2 max-w-7xl mx-auto">
+      <div class="flex items-center gap-3">
+        <button onclick="goHome()" class="toolbar-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span class="hidden md:inline">返回</span></button>
+        <div class="hidden md:block"><div class="text-xs text-[var(--muted)]">當前範本</div><div class="font-bold text-sm" id="current-tpl-name">—</div></div>
+      </div>
+      <div id="mode-switcher" class="flex items-center gap-1 bg-[var(--card)] p-1 rounded-xl border border-[var(--border)]">
+        <button class="toolbar-btn active" data-mode="intro" onclick="switchMode('intro')">開頭</button>
+        <button class="toolbar-btn" data-mode="outro" onclick="switchMode('outro')">片尾</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="px-4 md:px-6 py-6 canvas-outer">
+    <div class="canvas-frame" id="canvas"></div>
+    <div class="mt-4 flex flex-wrap items-center justify-center gap-4 text-xs md:text-sm text-[var(--muted)]">
+      <div class="flex items-center gap-2"><div class="w-2 h-2 rounded-full bg-[var(--success)]"></div>綠色光暈 = 可編輯</div>
+      <div>· 點頭像上傳(AI 去背)</div>
+      <div>· 點文字修改</div>
+      <div id="hint-extra"></div>
+    </div>
+  </div>
+
+  <div class="px-4 md:px-6 canvas-outer">
+    <div class="download-bar">
+      <div class="flex flex-wrap gap-3" id="download-buttons">
+        <button class="dl-btn dl-btn-png" onclick="downloadImage('png')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>
+          下載 PNG 圖片
+        </button>
+        <button class="dl-btn dl-btn-jpg" onclick="downloadImage('jpg')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>
+          下載 JPG 圖片
+        </button>
+        <button class="dl-btn dl-btn-webm hidden" id="btn-webm" onclick="downloadVideo()">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          錄製 WebM 影片
+        </button>
+        <button class="dl-btn dl-btn-play hidden" id="btn-play" onclick="playVideoSequence()">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          播放動畫
+        </button>
+        <button class="dl-btn dl-btn-code" onclick="openCleanWindow()">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"/></svg>
+          開啟乾淨網頁下載
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="px-4 md:px-6 pt-4 canvas-outer" id="custom-wrapper">
+    <div class="custom-panel">
+      <div class="flex items-center gap-2 mb-4"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9 1.65 1.65 0 004.27 7.18l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg><h3 class="text-lg font-black">自訂樣式</h3></div>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div><label class="custom-label">背景色</label><div class="color-row" id="bg-colors"></div></div>
+        <div><label class="custom-label">頻道名顏色</label><div class="color-row" id="text-colors"></div></div>
+        <div><label class="custom-label">訂閱鈕顏色</label><div class="color-row" id="btn-colors"></div></div>
+        <div><label class="custom-label">頭像形狀</label><div class="shape-row"><button class="shape-btn active" data-shape="circle"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg></button><button class="shape-btn" data-shape="square"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/></svg></button></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="px-4 md:px-6 py-6 canvas-outer" id="deco-wrapper">
+    <div class="deco-panel">
+      <div class="flex flex-wrap items-end justify-between gap-4 mb-5">
+        <div><div class="text-[var(--success)] font-mono text-xs mb-1 tracking-widest">/ DECORATIONS</div><h3 class="text-2xl font-black">裝飾素材庫</h3><p class="text-sm text-[var(--muted)] mt-1">點擊加入畫布 · 也可上傳自己的圖片</p></div>
+        <button onclick="clearAllDecorations()" class="toolbar-btn" style="border-color:var(--accent);color:var(--accent)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>清除全部</button>
+      </div>
+      <div class="flex flex-wrap gap-2 mb-4" id="deco-categories">
+        <button class="deco-cat active" data-cat="all">全部</button>
+        <button class="deco-cat" data-cat="effect">效果</button>
+        <button class="deco-cat" data-cat="shape">形狀</button>
+        <button class="deco-cat" data-cat="yt">YouTube</button>
+        <button class="deco-cat" data-cat="decor">裝飾</button>
+      </div>
+      <div class="deco-scroll-wrap"><div class="grid grid-cols-4 md:grid-cols-8 lg:grid-cols-12 gap-2 md:gap-3" id="decorations-grid"></div></div>
+    </div>
+  </div>
+</section>
+
+<div id="cutout-overlay" class="cutout-overlay">
+  <div class="cutout-box">
+    <div class="cutout-spinner"></div>
+    <div class="text-lg font-bold mb-2" id="cutout-title">AI 去背中</div>
+    <div class="text-sm text-[var(--muted)]" id="cutout-desc">正在分析圖片並去除背景...</div>
+  </div>
+</div>
+
+<div id="sound-toggle" class="sound-toggle" onclick="toggleSound()" title="點擊開關音效">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/></svg>
+</div>
+<input type="file" id="avatar-upload" accept="image/*" class="hidden">
+<div id="toast" class="toast">已完成</div>
+
+<script>
+// === 範本定義 ===
+const imageTemplates = {
+  neon: { name: 'NEON PULSE', tag: '賽博龐克', desc: '霓虹光暈、掃描線、故障感。適合科技、遊戲、電競頻道。', accent: '#ff3366' },
+  minimal: { name: 'MINIMAL STUDIO', tag: '極簡專業', desc: '白底大字、留白美學。適合知識型、Vlog、設計頻道。', accent: '#1a1a1a' },
+  retro: { name: 'RETRO VHS', tag: '復古懷舊', desc: '掃描線、磁帶質感、霓虹色。適合音樂、創作、懷舊頻道。', accent: '#ffbe0b' },
+  bubble: { name: 'BUBBLE POP', tag: '可愛繽紛', desc: '圓潤泡泡、糖果色、手寫字。適合生活、美食、親子頻道。', accent: '#ff6b9d' },
+};
+
+const videoTemplates = {
+  subscribe: { name: '完整互動序列', tag: '影片範本', desc: '滑鼠依序移動到訂閱→鈴鐺→點讚→分享,每個都點擊並觸發特效。', accent: '#ff3366' },
+  likestorm: { name: '點讚風暴', tag: '影片範本', desc: '滑鼠快速點擊點讚按鈕,爱心飛射、計數器狂飆的特效動畫。', accent: '#06ffa5' },
+  celebration: { name: '訂閱大成功', tag: '影片範本', desc: '點擊訂閱後,畫面彈出大型打勾圖示與滿天彩帶慶祝特效。', accent: '#ffbe0b' },
+  comment: { name: '留言與點讚', tag: '影片範本', desc: '滑鼠移動到留言框,自動輸入文字並發送,接著點擊點讚。', accent: '#3ea6ff' },
+  doubletap: { name: '雙擊愛心', tag: '影片範本', desc: '滑鼠在影片上雙擊,觸發 IG 風格的巨大愛心動畫。', accent: '#ff6b9d' },
+};
+
+// === 24 種裝飾素材 ===
+const decorations = [
+  { id: 'lightning', name: '閃電', cat: 'effect', color: '#ffbe0b', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h6l-2 8 9-12h-6l2-8z"/></svg>' },
+  { id: 'spark', name: '閃光', cat: 'effect', color: '#ffbe0b', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2 6 6 2-6 2-2 6-2-6-6-2 6-2 2-6zM18 14l1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3zM6 14l1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3z"/></svg>' },
+  { id: 'fire', name: '火焰', cat: 'effect', color: '#ff6b35', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c0 3-2 4-2 7 0 1 1 2 2 2s2-1 2-2c0-1 0-2-1-3 2 1 4 3 4 7 0 4-2 7-5 7s-5-3-5-7c0-3 2-6 5-11z"/></svg>' },
+  { id: 'explosion', name: '爆炸', cat: 'effect', color: '#ff3366', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2 5 5-2-2 5 5 2-5 2 2 5-5-2-2 5-2-5-5 2 2-5-5-2 5-2-2-5 5 2z"/></svg>' },
+  { id: 'firework', name: '煙火', cat: 'effect', color: '#9b5de5', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 4v4M12 16v4M4 12h4M16 12h4M6.3 6.3l2.8 2.8M14.9 14.9l2.8 2.8M6.3 17.7l2.8-2.8M14.9 9.1l2.8-2.8"/></svg>' },
+  { id: 'rainbow', name: '彩虹', cat: 'effect', color: '#ff3366', svg: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round"><path d="M2 20a10 10 0 0120 0" stroke="#ff3366"/><path d="M5 20a7 7 0 0114 0" stroke="#ffbe0b"/><path d="M8 20a4 4 0 018 0" stroke="#06ffa5"/></svg>' },
+  { id: 'star', name: '星星', cat: 'shape', color: '#ffbe0b', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4-6.2-4.5-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>' },
+  { id: 'heart', name: '愛心', cat: 'shape', color: '#ff3366', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21l-1.5-1.4C5 14 2 11.5 2 7.5 2 4.5 4.5 2 7.5 2c1.7 0 3.4.8 4.5 2.1C13.1 2.8 14.8 2 16.5 2 19.5 2 22 4.5 22 7.5c0 4-3 6.5-8.5 12.1L12 21z"/></svg>' },
+  { id: 'diamond', name: '鑽石', cat: 'shape', color: '#06ffa5', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 2h12l4 6-10 14L2 8z"/><path d="M2 8h20M9 2l3 6 3-6" fill="none" stroke="rgba(0,0,0,0.25)" stroke-width="1"/></svg>' },
+  { id: 'crown', name: '皇冠', cat: 'shape', color: '#ffbe0b', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 8l5 4 5-8 5 8 5-4-2 12H4L2 8zm2 14h16v2H4z"/></svg>' },
+  { id: 'trophy', name: '獎盃', cat: 'shape', color: '#ffbe0b', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 2h12v6a6 6 0 01-12 0V2zM4 4h2v4H4a2 2 0 002 2M18 4h2v4a2 2 0 002-2h-2M9 14h6l1 6H8l1-6z"/></svg>' },
+  { id: 'flag', name: '旗幟', cat: 'shape', color: '#ff3366', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 2v20h2v-8h14l-3-4 3-4H4z"/></svg>' },
+  { id: 'play', name: '播放', cat: 'yt', color: '#ff3366', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="11"/><path d="M10 8l6 4-6 4V8z" fill="#fff"/></svg>' },
+  { id: 'subscribe', name: '訂閱', cat: 'yt', color: '#ff0000', svg: '<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3" fill="currentColor"/><text x="12" y="15.5" text-anchor="middle" font-size="6" fill="#fff" font-weight="900" font-family="Arial">SUB</text></svg>' },
+  { id: 'like', name: '點讚', cat: 'yt', color: '#06ffa5', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 11h3v10H2zM6 11l5-9c1 0 2 1 2 2v5h6c1 0 2 1 1 2l-2 8c-1 1-2 1-3 1H6V11z"/></svg>' },
+  { id: 'bell', name: '鈴鐺', cat: 'yt', color: '#ffbe0b', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a2 2 0 00-2 2c-4 1-6 4-6 9v3l-2 3h20l-2-3v-3c0-5-2-8-6-9a2 2 0 00-2-2zm0 20a2 2 0 002-2h-4a2 2 0 002 2z"/></svg>' },
+  { id: 'share', name: '分享', cat: 'yt', color: '#06ffa5', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="12" r="3" fill="currentColor"/><circle cx="18" cy="6" r="3" fill="currentColor"/><circle cx="18" cy="18" r="3" fill="currentColor"/><path d="M8.5 11l7-4M8.5 13l7 4"/></svg>' },
+  { id: 'comment', name: '留言', cat: 'yt', color: '#06ffa5', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 4h20v14H10l-6 4v-4H2V4z"/><circle cx="7" cy="11" r="1.5" fill="#0a0a0f"/><circle cx="12" cy="11" r="1.5" fill="#0a0a0f"/><circle cx="17" cy="11" r="1.5" fill="#0a0a0f"/></svg>' },
+  { id: 'note', name: '音符', cat: 'decor', color: '#9b5de5', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="18" r="3"/><path d="M9 18V4l10-2v14"/><circle cx="16" cy="16" r="3"/></svg>' },
+  { id: 'arrow', name: '箭頭', cat: 'decor', color: '#ff3366', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 12h12l-4-4 1-1 6 5-6 5-1-1 4-4H2z"/></svg>' },
+  { id: 'glasses', name: '墨鏡', cat: 'decor', color: '#1a1a1a', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="13" r="4"/><circle cx="18" cy="13" r="4"/><path d="M10 13h4" stroke="currentColor" stroke-width="2.5"/><path d="M2 11l3-2M22 11l-3-2" stroke="currentColor" stroke-width="2" fill="none"/></svg>' },
+  { id: 'gear', name: '齒輪', cat: 'decor', color: '#8b8b9e', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M5 19l3-3M16 8l3-3"/></svg>' },
+  { id: 'ribbon', name: '緞帶', cat: 'decor', color: '#ff3366', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 2l6 5-6 5V2zM22 2v10l-6-5 6-5zM8 7h8v8H8zM6 15l-2 7 5-3 1-4zM18 15l2 7-5-3-1-4z"/></svg>' },
+  { id: 'halo', name: '光環', cat: 'decor', color: '#ffbe0b', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="2" fill="currentColor"/><path d="M5 7v10c0 1 3 2 7 2s7-1 7-2V7" stroke-linejoin="round"/></svg>' },
+];
+
+const bgColors = ['#08080f','#1a1a24','#2d1b4e','#0a3d3a','#fafaf5','#fff5d6','#ffe0ec','#1a0a2a'];
+const textColors = ['#ffffff','#ff3366','#ffbe0b','#06ffa5','#9b5de5','#0a0a0f','#ff6b9d','#00d9ff'];
+const btnColors = ['#ff3366','#ff0000','#ffbe0b','#06ffa5','#9b5de5','#ff6b9d','#1a1a1a','#00d9ff'];
+
+const state = {
+  templateType: 'image',
+  currentTemplate: 'neon',
+  currentMode: 'intro',
+  data: { avatar: 'https://picsum.photos/seed/ytcreator/400/400.jpg', channelName: 'MY CHANNEL', tagline: 'SUBSCRIBE FOR MORE' },
+  custom: { bgColor: null, textColor: null, btnColor: null, avatarShape: 'circle' },
+  editingTarget: null,
+  currentCategory: 'all',
+  soundEnabled: true,
+  audioCtx: null,
+  videoTimers: [],
+  isPlaying: false,
+};
+
+// === 音效 ===
+function getAudioCtx() { if (!state.audioCtx) state.audioCtx = new (window.AudioContext || window.webkitAudioContext)(); return state.audioCtx; }
+function playClickSound() {
+  if (!state.soundEnabled) return;
+  const ctx = getAudioCtx(), now = ctx.currentTime;
+  const osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.connect(gain); gain.connect(ctx.destination);
+  osc.type = 'sine'; osc.frequency.setValueAtTime(1200, now);
+  osc.frequency.exponentialRampToValueAtTime(600, now + 0.05);
+  gain.gain.setValueAtTime(0.25, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+  osc.start(now); osc.stop(now + 0.1);
+}
+function playSubscribeSound() {
+  if (!state.soundEnabled) return;
+  const ctx = getAudioCtx(), now = ctx.currentTime;
+  [523, 659, 784, 1047].forEach((freq, i) => {
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = 'triangle'; osc.frequency.value = freq;
+    const t = now + i * 0.08;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.2, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    osc.start(t); osc.stop(t + 0.3);
+  });
+}
+function playBellSound() {
+  if (!state.soundEnabled) return;
+  const ctx = getAudioCtx(), now = ctx.currentTime;
+  [880, 1320, 1760].forEach((freq, i) => {
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = 'sine'; osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.15 / (i + 1), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+    osc.start(now); osc.stop(now + 0.8);
+  });
+}
+function playLikeSound() {
+  if (!state.soundEnabled) return;
+  const ctx = getAudioCtx(), now = ctx.currentTime;
+  const osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.connect(gain); gain.connect(ctx.destination);
+  osc.type = 'square'; osc.frequency.setValueAtTime(440, now);
+  osc.frequency.exponentialRampToValueAtTime(880, now + 0.1);
+  gain.gain.setValueAtTime(0.15, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+  osc.start(now); osc.stop(now + 0.2);
+}
+function playShareSound() {
+  if (!state.soundEnabled) return;
+  const ctx = getAudioCtx(), now = ctx.currentTime;
+  [659, 784, 988].forEach((freq, i) => {
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = 'sine'; osc.frequency.value = freq;
+    const t = now + i * 0.05;
+    gain.gain.setValueAtTime(0.12, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    osc.start(t); osc.stop(t + 0.25);
+  });
+}
+function playCelebrationSound() {
+  if (!state.soundEnabled) return;
+  const ctx = getAudioCtx(), now = ctx.currentTime;
+  // Fanfare
+  [523, 523, 523, 659, 784].forEach((freq, i) => {
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = 'triangle'; osc.frequency.value = freq;
+    const t = now + i * 0.1;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.2, t + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    osc.start(t); osc.stop(t + 0.35);
+  });
+}
+  function playPopSound() {
+  if (!state.soundEnabled) return;
+  const ctx = getAudioCtx(), now = ctx.currentTime;
+  const osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.connect(gain); gain.connect(ctx.destination);
+  osc.type = 'sine'; osc.frequency.setValueAtTime(400, now);
+  osc.frequency.exponentialRampToValueAtTime(800, now + 0.05);
+  gain.gain.setValueAtTime(0.2, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+  osc.start(now); osc.stop(now + 0.15);
+}
+function playWhooshSound() {
+  if (!state.soundEnabled) return;
+  const ctx = getAudioCtx(), now = ctx.currentTime;
+  const osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.connect(gain); gain.connect(ctx.destination);
+  osc.type = 'sawtooth'; osc.frequency.setValueAtTime(100, now);
+  osc.frequency.exponentialRampToValueAtTime(800, now + 0.2);
+  gain.gain.setValueAtTime(0.05, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+  osc.start(now); osc.stop(now + 0.3);
+}
+function toggleSound() {
+  state.soundEnabled = !state.soundEnabled;
+  document.getElementById('sound-toggle').classList.toggle('muted', !state.soundEnabled);
+  if (state.soundEnabled) playClickSound();
+}
+
+// === AI 去背 ===
+async function removeBackgroundAI(imageDataUrl) {
+  const overlay = document.getElementById('cutout-overlay');
+  overlay.classList.add('show');
+  try {
+    if (!window.imglyBackgroundRemoval) {
+      document.getElementById('cutout-title').textContent = '載入 AI 模型';
+      document.getElementById('cutout-desc').textContent = '首次使用需下載模型...';
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.4.5/dist/index.umd.js';
+        script.onload = resolve; script.onerror = reject;
+        document.head.appendChild(script);
+        setTimeout(() => reject(new Error('timeout')), 30000);
+      });
+    }
+    document.getElementById('cutout-title').textContent = 'AI 去背中';
+    document.getElementById('cutout-desc').textContent = '正在分析圖片並去除背景...';
+    const { removeBackground } = window.imglyBackgroundRemoval;
+    const blob = await removeBackground(imageDataUrl);
+    overlay.classList.remove('show');
+    return URL.createObjectURL(blob);
+  } catch (err) {
+    console.error('AI 去背失敗:', err);
+    overlay.classList.remove('show');
+    return await simpleChromaKey(imageDataUrl);
+  }
+}
+
+async function simpleChromaKey(imageDataUrl) {
+  return new Promise((resolve) => {
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const w = img.width, h = img.height;
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const imageData = ctx.getImageData(0, 0, w, h);
+      const data = imageData.data;
+      const corners = [[0,0],[w-1,0],[0,h-1],[w-1,h-1]];
+      let r=0,g=0,b=0;
+      for (const [x,y] of corners) { const idx=(y*w+x)*4; r+=data[idx]; g+=data[idx+1]; b+=data[idx+2]; }
+      r/=4; g/=4; b/=4;
+      const threshold = 60;
+      for (let i = 0; i < data.length; i += 4) {
+        const dr=data[i]-r, dg=data[i+1]-g, db=data[i+2]-b;
+        const dist = Math.sqrt(dr*dr+dg*dg+db*db);
+        if (dist < threshold) data[i+3] = 0;
+        else if (dist < threshold+20) data[i+3] = Math.floor(((dist-threshold)/20)*255);
+      }
+      ctx.putImageData(imageData, 0, 0);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => resolve(imageDataUrl);
+    img.src = imageDataUrl;
+  });
+}
+
+// === 渲染圖片範本 ===
+function renderImageTemplate(key, mode, data, isPreview, custom) {
+  const edAttr = (f) => isPreview ? '' : `class="editable" data-field="${f}" contenteditable="true" spellcheck="false"`;
+  const edImg = (t, c='') => isPreview ? `class="${c}"` : `class="editable ${c}" data-target="${t}"`;
+  const hint = (t) => isPreview ? '' : `<span class="editable-hint">${t}</span>`;
+  const bgStyle = custom.bgColor ? `background:${custom.bgColor};` : '';
+  const textStyle = custom.textColor ? `color:${custom.textColor};` : '';
+  const btnStyle = custom.btnColor ? `background:${custom.btnColor};` : '';
+
+  if (key === 'neon') {
+    if (mode === 'intro') return `<div class="tpl-neon" style="${bgStyle}"><div class="bg-effect"></div><div class="grid-lines"></div><div class="scanline"></div><div class="absolute inset-0 flex flex-col items-center justify-center px-[8cqw]"><div ${edImg('avatar','avatar-ring')} style="width:22cqw;height:22cqw;">${hint('換頭像')}<img src="${data.avatar}" alt=""></div><div ${edAttr('channelName')} class="channel-name mt-[3cqw]" style="${textStyle}">${data.channelName}</div><div ${edAttr('tagline')} class="tagline mt-[1.5cqw]">${data.tagline}</div><div class="sub-btn mt-[3cqw]" style="${btnStyle}">SUBSCRIBE</div></div></div>`;
+    return `<div class="tpl-neon" style="${bgStyle}"><div class="bg-effect"></div><div class="grid-lines"></div><div class="scanline"></div><div class="absolute inset-0 flex flex-col items-center justify-center px-[8cqw]"><div class="thanks-text" style="font-size:6cqw;">THANKS<br>FOR WATCHING</div><div ${edImg('avatar','avatar-ring')} style="width:14cqw;height:14cqw;margin-top:3cqw;">${hint('換頭像')}<img src="${data.avatar}" alt=""></div><div ${edAttr('channelName')} class="channel-name mt-[2cqw]" style="font-size:4cqw;${textStyle}">${data.channelName}</div><div class="sub-btn mt-[2cqw]" style="${btnStyle}">SUBSCRIBE</div></div></div>`;
+  }
+  if (key === 'minimal') {
+    if (mode === 'intro') return `<div class="tpl-minimal" style="${bgStyle||''}"><div class="deco-num" style="top:-3cqw;right:-2cqw;">01</div><div class="absolute inset-0 flex items-center px-[8cqw] gap-[6cqw]"><div class="flex-1"><div style="font-family:'Archivo Black';letter-spacing:0.15em;color:${custom.textColor||'#0a0a0f'};font-size:1.4cqw;margin-bottom:2cqw;">/ YOUTUBE CHANNEL</div><div ${edAttr('channelName')} class="channel-name" style="${textStyle}">${data.channelName}</div><div style="background:#1a1a1a;height:2px;width:8cqw;margin:2cqw 0;"></div><div ${edAttr('tagline')} class="tagline">${data.tagline}</div><div class="sub-btn mt-[4cqw]" style="${btnStyle||'background:#0a0a0f;color:#fafaf5;'}">SUBSCRIBE</div></div><div ${edImg('avatar','avatar-circle')} style="width:24cqw;height:24cqw;">${hint('換頭像')}<img src="${data.avatar}" alt=""></div></div></div>`;
+    return `<div class="tpl-minimal" style="${bgStyle||''}"><div class="deco-num" style="top:-3cqw;right:-2cqw;">END</div><div class="absolute inset-0 flex flex-col items-center justify-center px-[8cqw] text-center"><div class="thanks-text" style="${textStyle}">Thanks<br>for watching.</div><div class="flex items-center gap-[1.5cqw] mt-[4cqw]"><div ${edImg('avatar','avatar-circle')} style="width:8cqw;height:8cqw;">${hint('換頭像')}<img src="${data.avatar}" alt=""></div><div ${edAttr('channelName')} class="channel-name" style="font-size:2.5cqw;${textStyle}">${data.channelName}</div></div><div class="sub-btn mt-[3cqw]" style="${btnStyle||'background:#0a0a0f;color:#fafaf5;'}">SUBSCRIBE</div></div></div>`;
+  }
+  if (key === 'retro') {
+    if (mode === 'intro') return `<div class="tpl-retro" style="${bgStyle||''}"><div class="scanlines"></div><div class="rec-badge"><div class="rec-dot"></div>REC</div><div style="position:absolute;top:20px;right:20px;font-family:'VT323';color:#fff;font-size:1rem;letter-spacing:0.2em;background:rgba(0,0,0,0.3);padding:4px 12px;border:1px solid #ffbe0b;z-index:5;">▶ PLAY</div><div style="position:absolute;bottom:20px;left:20px;font-family:'VT323';color:#ffbe0b;font-size:1.2rem;z-index:5;">00:00:01</div><div class="absolute inset-0 flex flex-col items-center justify-center px-[8cqw]"><div ${edImg('avatar','avatar-square')} style="width:20cqw;height:20cqw;">${hint('換頭像')}<img src="${data.avatar}" alt=""></div><div ${edAttr('channelName')} class="channel-name mt-[3cqw]" style="${textStyle}">${data.channelName}</div><div ${edAttr('tagline')} class="tagline mt-[1cqw]">${data.tagline}</div><div class="sub-btn mt-[3cqw]" style="${btnStyle}">SUBSCRIBE</div></div></div>`;
+    return `<div class="tpl-retro" style="${bgStyle||''}"><div class="scanlines"></div><div class="rec-badge"><div class="rec-dot"></div>REC</div><div style="position:absolute;top:20px;right:20px;font-family:'VT323';color:#fff;font-size:1rem;letter-spacing:0.2em;background:rgba(0,0,0,0.3);padding:4px 12px;border:1px solid #ffbe0b;z-index:5;">END</div><div style="position:absolute;bottom:20px;left:20px;font-family:'VT323';color:#ffbe0b;font-size:1.2rem;z-index:5;">00:00:00</div><div class="absolute inset-0 flex flex-col items-center justify-center px-[8cqw]"><div class="thanks-text">THANKS<br>FOR WATCHING</div><div ${edImg('avatar','avatar-square')} style="width:14cqw;height:14cqw;margin-top:2.5cqw;">${hint('換頭像')}<img src="${data.avatar}" alt=""></div><div ${edAttr('channelName')} class="channel-name mt-[2cqw]" style="font-size:4cqw;${textStyle}">${data.channelName}</div><div class="sub-btn mt-[2.5cqw]" style="${btnStyle}">SUBSCRIBE</div></div></div>`;
+  }
+  if (key === 'bubble') {
+    const bubbles = `<div class="bubbles"><div class="bubble" style="width:8cqw;height:8cqw;top:10%;left:10%;"></div><div class="bubble" style="width:5cqw;height:5cqw;top:70%;left:15%;animation-delay:1s;"></div><div class="bubble" style="width:6cqw;height:6cqw;top:20%;right:15%;animation-delay:2s;"></div><div class="bubble" style="width:4cqw;height:4cqw;top:75%;right:20%;animation-delay:3s;"></div></div>`;
+    if (mode === 'intro') return `<div class="tpl-bubble" style="${bgStyle||''}">${bubbles}<div class="absolute inset-0 flex flex-col items-center justify-center px-[8cqw]"><div ${edImg('avatar','avatar-circle')} style="width:22cqw;height:22cqw;">${hint('換頭像')}<img src="${data.avatar}" alt=""></div><div ${edAttr('channelName')} class="channel-name mt-[3cqw]" style="${textStyle}">${data.channelName}</div><div ${edAttr('tagline')} class="tagline mt-[1.5cqw]">${data.tagline}</div><div class="sub-btn mt-[3cqw]" style="${btnStyle}">Subscribe!</div></div></div>`;
+    return `<div class="tpl-bubble" style="${bgStyle||''}">${bubbles}<div class="absolute inset-0 flex flex-col items-center justify-center px-[8cqw]"><div class="thanks-text">Thanks<br>for watching!</div><div ${edImg('avatar','avatar-circle')} style="width:14cqw;height:14cqw;margin-top:2.5cqw;">${hint('換頭像')}<img src="${data.avatar}" alt=""></div><div ${edAttr('channelName')} class="channel-name mt-[2cqw]" style="font-size:3cqw;${textStyle}">${data.channelName}</div><div class="sub-btn mt-[2.5cqw]" style="${btnStyle}">Subscribe!</div></div></div>`;
+  }
+  return '';
+}
+  // === 渲染影片範本 ===
+function renderVideoTemplate(key, data, custom) {
+  const bgStyle = custom.bgColor ? `background:${custom.bgColor};` : '';
+  const avatar = data.avatar;
+  const channelName = data.channelName;
+  const edAttr = (f) => `class="editable" data-field="${f}" contenteditable="true" spellcheck="false"`;
+  const edImg = (t, c='') => `class="editable ${c}" data-target="${t}"`;
+  const hint = (t) => `<span class="editable-hint">${t}</span>`;
+  const mouseSvg = `<svg viewBox="0 0 24 24" fill="none"><path d="M5 2l14 8-6 1 4 8-2 1-4-8-4 5z" fill="#fff" stroke="#000" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+
+  if (key === 'subscribe') {
+    return `<div class="vt-container" style="${bgStyle}">
+      <div class="vt-player"><div ${edImg('avatar')} style="position:absolute;inset:0;">${hint('換頭像')}<img src="${avatar}" alt=""></div><div class="vt-progress"><div class="vt-progress-bar" id="vt-progress-bar"></div></div></div>
+      <div class="vt-channel-row">
+        <div ${edImg('avatar','vt-avatar')} style="position:relative;width:48px;height:48px;">${hint('換頭像')}<img src="${avatar}" alt=""></div>
+        <div ${edAttr('channelName')} class="vt-ch-name">${channelName}</div>
+        <button class="vt-sub-btn" id="vt-sub-btn">SUBSCRIBE</button>
+        <button class="vt-bell-btn" id="vt-bell-btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a2 2 0 00-2 2c-4 1-6 4-6 9v3l-2 3h20l-2-3v-3c0-5-2-8-6-9a2 2 0 00-2-2zm0 20a2 2 0 002-2h-4a2 2 0 002 2z"/></svg><span class="vt-bell-badge">1</span></button>
+      </div>
+      <div class="vt-actions">
+        <button class="vt-act-btn" id="vt-like-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M2 11h3v10H2zM6 11l5-9c1 0 2 1 2 2v5h6c1 0 2 1 1 2l-2 8c-1 1-2 1-3 1H6V11z"/></svg>讚</button>
+        <button class="vt-act-btn" id="vt-share-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7M16 6l-4-4-4 4M12 2v14"/></svg>分享</button>
+      </div>
+      <div class="vt-mouse" id="vt-mouse">${mouseSvg}</div>
+      <div class="vt-thanks" id="vt-thanks"><div class="vt-thanks-text">THANKS<br>FOR WATCHING<span class="sub-line">SUBSCRIBE FOR MORE</span></div></div>
+    </div>`;
+  }
+  if (key === 'likestorm') {
+    return `<div class="vt-container vt-like-storm" style="${bgStyle}">
+      <div class="vt-player"><div ${edImg('avatar')} style="position:absolute;inset:0;">${hint('換頭像')}<img src="${avatar}" alt=""></div></div>
+      <div class="vt-like-counter"><span class="num" id="vt-like-num">0</span> Likes</div>
+      <div class="vt-actions" style="top:75%;justify-content:center;">
+        <button class="vt-act-btn" id="vt-like-btn" style="font-size:16px;padding:10px 24px;"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M2 11h3v10H2zM6 11l5-9c1 0 2 1 2 2v5h6c1 0 2 1 1 2l-2 8c-1 1-2 1-3 1H6V11z"/></svg>點讚</button>
+      </div>
+      <div class="vt-channel-row" style="top:88%;justify-content:center;">
+        <div ${edImg('avatar','vt-avatar')} style="position:relative;width:32px;height:32px;">${hint('換頭像')}<img src="${avatar}" alt=""></div>
+        <div ${edAttr('channelName')} class="vt-ch-name" style="font-size:12px;">${channelName}</div>
+      </div>
+      <div class="vt-mouse" id="vt-mouse">${mouseSvg}</div>
+    </div>`;
+  }
+  if (key === 'celebration') {
+    return `<div class="vt-container vt-celebration" style="${bgStyle}">
+      <div class="vt-player"><div ${edImg('avatar')} style="position:absolute;inset:0;">${hint('換頭像')}<img src="${avatar}" alt=""></div></div>
+      <div class="vt-channel-row" style="top:65%;">
+        <div ${edImg('avatar','vt-avatar')} style="position:relative;width:48px;height:48px;">${hint('換頭像')}<img src="${avatar}" alt=""></div>
+        <div ${edAttr('channelName')} class="vt-ch-name">${channelName}</div>
+        <button class="vt-sub-btn" id="vt-sub-btn">SUBSCRIBE</button>
+      </div>
+      <div class="vt-sub-celebration" id="vt-sub-celebration">歡迎加入會員！</div>
+      <div class="vt-big-check" id="vt-big-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" fill="rgba(6,255,165,0.1)"/><path d="M8 12l3 3 5-6"/></svg></div>
+      <div class="vt-mouse" id="vt-mouse">${mouseSvg}</div>
+    </div>`;
+  }
+  if (key === 'comment') {
+    return `<div class="vt-container" style="${bgStyle}">
+      <div class="vt-player"><div ${edImg('avatar')} style="position:absolute;inset:0;">${hint('換頭像')}<img src="${avatar}" alt=""></div><div class="vt-progress"><div class="vt-progress-bar" id="vt-progress-bar"></div></div></div>
+      <div class="vt-channel-row" style="top:63%;">
+        <div ${edImg('avatar','vt-avatar')} style="position:relative;width:48px;height:48px;">${hint('換頭像')}<img src="${avatar}" alt=""></div>
+        <div ${edAttr('channelName')} class="vt-ch-name">${channelName}</div>
+        <button class="vt-sub-btn" id="vt-sub-btn">SUBSCRIBE</button>
+      </div>
+      <div class="vt-comment-list" id="vt-comment-list"></div>
+      <div class="vt-comment-box">
+        <div class="vt-comment-input" id="vt-comment-input"><span id="vt-typing-text"></span><span class="typing-cursor"></span></div>
+        <button class="vt-comment-send" id="vt-comment-send">留言</button>
+      </div>
+      <div class="vt-actions" style="top:85%;">
+        <button class="vt-act-btn" id="vt-like-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M2 11h3v10H2zM6 11l5-9c1 0 2 1 2 2v5h6c1 0 2 1 1 2l-2 8c-1 1-2 1-3 1H6V11z"/></svg>讚</button>
+      </div>
+      <div class="vt-mouse" id="vt-mouse">${mouseSvg}</div>
+    </div>`;
+  }
+  if (key === 'doubletap') {
+    return `<div class="vt-container vt-double-tap" style="${bgStyle}">
+      <div class="vt-player"><div ${edImg('avatar')} style="position:absolute;inset:0;">${hint('換頭像')}<img src="${avatar}" alt=""></div></div>
+      <div class="vt-channel-row">
+        <div ${edImg('avatar','vt-avatar')} style="position:relative;width:48px;height:48px;">${hint('換頭像')}<img src="${avatar}" alt=""></div>
+        <div ${edAttr('channelName')} class="vt-ch-name">${channelName}</div>
+        <button class="vt-sub-btn" id="vt-sub-btn">SUBSCRIBE</button>
+      </div>
+      <div class="vt-actions">
+        <button class="vt-act-btn" id="vt-like-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M2 11h3v10H2zM6 11l5-9c1 0 2 1 2 2v5h6c1 0 2 1 1 2l-2 8c-1 1-2 1-3 1H6V11z"/></svg>讚</button>
+        <button class="vt-act-btn" id="vt-share-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7M16 6l-4-4-4 4M12 2v14"/></svg>分享</button>
+      </div>
+      <div class="vt-big-heart" id="vt-big-heart"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21l-1.5-1.4C5 14 2 11.5 2 7.5 2 4.5 4.5 2 7.5 2c1.7 0 3.4.8 4.5 2.1C13.1 2.8 14.8 2 16.5 2 19.5 2 22 4.5 22 7.5c0 4-3 6.5-8.5 12.1L12 21z"/></svg></div>
+      <div class="vt-mouse" id="vt-mouse">${mouseSvg}</div>
+    </div>`;
+  }
+  return '';
+}
+
+// === 影片動畫序列 ===
+function playVideoSequence() {
+  clearVideoTimers();
+  state.isPlaying = true;
+
+  const canvas = document.getElementById('canvas');
+  const mouse = canvas.querySelector('#vt-mouse');
+  const subBtn = canvas.querySelector('#vt-sub-btn');
+  const bellBtn = canvas.querySelector('#vt-bell-btn');
+  const likeBtn = canvas.querySelector('#vt-like-btn');
+  const shareBtn = canvas.querySelector('#vt-share-btn');
+  const thanks = canvas.querySelector('#vt-thanks');
+  const progressBar = canvas.querySelector('#vt-progress-bar');
+  const likeNum = canvas.querySelector('#vt-like-num');
+  const celebrationText = canvas.querySelector('#vt-sub-celebration');
+  const bigCheck = canvas.querySelector('#vt-big-check');
+  const commentInput = canvas.querySelector('#vt-comment-input');
+  const commentSend = canvas.querySelector('#vt-comment-send');
+  const commentList = canvas.querySelector('#vt-comment-list');
+  const typingText = canvas.querySelector('#vt-typing-text');
+  const bigHeart = canvas.querySelector('#vt-big-heart');
+
+  canvas.querySelectorAll('.vt-ripple, .vt-particle, .vt-heart, .vt-confetti, .vt-comment-item').forEach(el => el.remove());
+
+  if (thanks) thanks.classList.remove('show');
+  if (subBtn) { subBtn.classList.remove('subscribed'); subBtn.textContent = 'SUBSCRIBE'; }
+  if (bellBtn) bellBtn.classList.remove('ringing');
+  if (likeBtn) likeBtn.classList.remove('liked');
+  if (shareBtn) shareBtn.classList.remove('shared');
+  if (progressBar) progressBar.style.width = '30%';
+  if (likeNum) likeNum.textContent = '0';
+  if (celebrationText) celebrationText.classList.remove('show');
+  if (bigCheck) bigCheck.classList.remove('show');
+  if (bigHeart) bigHeart.classList.remove('show');
+  if (typingText) typingText.textContent = '';
+  
+  if (mouse) {
+    mouse.style.opacity = '0';
+    mouse.style.transition = 'none';
+    mouse.style.left = '15%';
+    mouse.style.top = '20%';
+  }
+
+  const moveMouseToElement = (el) => {
+    if (!el || !mouse) return;
+    const rect = el.getBoundingClientRect();
+    const canvasRect = canvas.getBoundingClientRect();
+    const cx = ((rect.left + rect.width/2 - canvasRect.left) / canvasRect.width) * 100;
+    const cy = ((rect.top + rect.height/2 - canvasRect.top) / canvasRect.height) * 100;
+    mouse.style.transition = 'left 0.7s cubic-bezier(0.4,0,0.2,1), top 0.7s cubic-bezier(0.4,0,0.2,1), opacity 0.3s';
+    mouse.style.left = cx + '%';
+    mouse.style.top = cy + '%';
+    mouse.style.opacity = '1';
+  };
+
+  const clickEffect = (el) => {
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const canvasRect = canvas.getBoundingClientRect();
+    const cx = rect.left + rect.width/2 - canvasRect.left;
+    const cy = rect.top + rect.height/2 - canvasRect.top;
+
+    const ripple = document.createElement('div');
+    ripple.className = 'vt-ripple';
+    ripple.style.left = cx + 'px';
+    ripple.style.top = cy + 'px';
+    canvas.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 600);
+
+    const colors = ['#ff3366','#ffbe0b','#06ffa5','#9b5de5','#ff6b9d','#00d9ff'];
+    for (let i = 0; i < 10; i++) {
+      const p = document.createElement('div');
+      p.className = 'vt-particle';
+      p.style.left = cx + 'px';
+      p.style.top = cy + 'px';
+      p.style.background = colors[i % colors.length];
+      const angle = (Math.PI * 2 * i) / 10;
+      const dist = 40 + Math.random() * 30;
+      p.style.setProperty('--tx', Math.cos(angle) * dist + 'px');
+      p.style.setProperty('--ty', Math.sin(angle) * dist + 'px');
+      canvas.appendChild(p);
+      setTimeout(() => p.remove(), 800);
+    }
+  };
+
+  const burstHearts = (count) => {
+    if (!likeBtn) return;
+    const rect = likeBtn.getBoundingClientRect();
+    const canvasRect = canvas.getBoundingClientRect();
+    const cx = rect.left + rect.width/2 - canvasRect.left;
+    const cy = rect.top + rect.height/2 - canvasRect.top;
+    for (let i = 0; i < count; i++) {
+      setTimeout(() => {
+        const h = document.createElement('div');
+        h.className = 'vt-heart';
+        h.textContent = '❤';
+        h.style.left = (cx + (Math.random()-0.5)*40) + 'px';
+        h.style.top = cy + 'px';
+        h.style.color = ['#ff3366','#ff6b9d','#ffbe0b','#06ffa5'][Math.floor(Math.random()*4)];
+        h.style.fontSize = (14 + Math.random()*12) + 'px';
+        canvas.appendChild(h);
+        setTimeout(() => h.remove(), 1000);
+      }, i * 80);
+    }
+  };
+
+  const burstConfetti = () => {
+    const colors = ['#ff3366', '#06ffa5', '#ffbe0b', '#3ea6ff', '#9b5de5', '#ff6b9d'];
+    for (let i = 0; i < 50; i++) {
+      const c = document.createElement('div');
+      c.className = 'vt-confetti';
+      c.style.left = (Math.random() * 100) + '%';
+      c.style.top = '0';
+      c.style.background = colors[Math.floor(Math.random() * colors.length)];
+      c.style.animationDelay = (Math.random() * 0.5) + 's';
+      canvas.appendChild(c);
+      setTimeout(() => c.remove(), 2500);
+    }
+  };
+
+  const t = (ms, fn) => { const id = setTimeout(fn, ms); state.videoTimers.push(id); };
+
+  if (state.currentTemplate === 'subscribe') {
+    t(100, () => { if (mouse) mouse.style.opacity = '1'; if (progressBar) progressBar.style.width = '35%'; });
+    t(900, () => moveMouseToElement(subBtn));
+    t(1700, () => { clickEffect(subBtn); playSubscribeSound(); subBtn.classList.add('subscribed'); subBtn.textContent = 'SUBSCRIBED'; });
+    t(2500, () => moveMouseToElement(bellBtn));
+    t(3300, () => { clickEffect(bellBtn); playBellSound(); bellBtn.classList.add('ringing'); });
+    t(4100, () => moveMouseToElement(likeBtn));
+    t(4900, () => { clickEffect(likeBtn); playLikeSound(); likeBtn.classList.add('liked'); burstHearts(8); });
+    t(5700, () => moveMouseToElement(shareBtn));
+    t(6500, () => { clickEffect(shareBtn); playShareSound(); shareBtn.classList.add('shared'); });
+    t(7300, () => { if (mouse) mouse.style.opacity = '0'; });
+    t(7900, () => { if (thanks) thanks.classList.add('show'); });
+    t(11000, () => { state.isPlaying = false; });
+  } else if (state.currentTemplate === 'likestorm') {
+    let count = 0;
+    t(100, () => { if (mouse) { mouse.style.left = '50%'; mouse.style.top = '75%'; mouse.style.opacity = '1'; } });
+    t(600, () => moveMouseToElement(likeBtn));
+    for (let i = 0; i < 15; i++) {
+      t(1300 + i * 350, () => {
+        clickEffect(likeBtn);
+        playLikeSound();
+        likeBtn.classList.add('liked');
+        burstHearts(5);
+        count += Math.floor(1 + Math.random() * 3);
+        if (likeNum) { likeNum.textContent = count; likeNum.classList.add('bump'); setTimeout(() => likeNum.classList.remove('bump'), 300); }
+      });
+      t(1300 + i * 350 + 150, () => { if (likeBtn) likeBtn.classList.remove('liked'); });
+    }
+    t(1300 + 15 * 350 + 500, () => { if (mouse) mouse.style.opacity = '0'; });
+    t(1300 + 15 * 350 + 1000, () => { state.isPlaying = false; });
+  } else if (state.currentTemplate === 'celebration') {
+    t(100, () => { if (mouse) mouse.style.opacity = '1'; });
+    t(900, () => moveMouseToElement(subBtn));
+    t(1700, () => {
+      clickEffect(subBtn);
+      playCelebrationSound();
+      subBtn.classList.add('subscribed');
+      subBtn.textContent = 'SUBSCRIBED';
+      if (bigCheck) bigCheck.classList.add('show');
+      if (celebrationText) celebrationText.classList.add('show');
+      burstConfetti();
+    });
+    t(4500, () => { if (mouse) mouse.style.opacity = '0'; });
+    t(5000, () => { if (bigCheck) bigCheck.classList.remove('show'); });
+    t(7000, () => { state.isPlaying = false; });
+  } else if (state.currentTemplate === 'comment') {
+    const commentText = "Awesome video!";
+    t(100, () => { if (mouse) mouse.style.opacity = '1'; if (progressBar) progressBar.style.width = '60%'; });
+    t(900, () => moveMouseToElement(commentInput));
+    t(1700, () => { clickEffect(commentInput); playClickSound(); });
+    
+    // Typing effect
+    for (let i = 0; i < commentText.length; i++) {
+      t(2000 + i * 150, () => {
+        if (typingText) typingText.textContent += commentText[i];
+      });
+    }
+    
+    t(4500, () => moveMouseToElement(commentSend));
+    t(5300, () => {
+      clickEffect(commentSend);
+      playPopSound();
+      if (typingText) typingText.textContent = '';
+      // Add comment to list
+      if (commentList) {
+        const c = document.createElement('div');
+        c.className = 'vt-comment-item';
+        c.style.top = '82%';
+        c.innerHTML = `<div class="vt-avatar"><img src="${state.data.avatar}" alt=""></div><div class="vt-text">${commentText}</div>`;
+        commentList.appendChild(c);
+        setTimeout(() => c.classList.add('show'), 50);
+      }
+    });
+    t(6500, () => moveMouseToElement(likeBtn));
+    t(7300, () => { clickEffect(likeBtn); playLikeSound(); likeBtn.classList.add('liked'); burstHearts(6); });
+    t(8500, () => { if (mouse) mouse.style.opacity = '0'; });
+    t(10000, () => { state.isPlaying = false; });
+  } else if (state.currentTemplate === 'doubletap') {
+    t(100, () => { if (mouse) mouse.style.opacity = '1'; });
+    t(900, () => moveMouseToElement(canvas.querySelector('.vt-player')));
+    
+    // Double click
+    t(1700, () => { clickEffect(canvas.querySelector('.vt-player')); playClickSound(); });
+    t(1850, () => { clickEffect(canvas.querySelector('.vt-player')); playLikeSound(); if (bigHeart) bigHeart.classList.add('show'); burstHearts(15); });
+    t(3500, () => { if (bigHeart) bigHeart.classList.remove('show'); });
+    
+    t(4500, () => moveMouseToElement(likeBtn));
+    t(5300, () => { clickEffect(likeBtn); playLikeSound(); likeBtn.classList.add('liked'); burstHearts(6); });
+    t(6500, () => moveMouseToElement(shareBtn));
+    t(7300, () => { clickEffect(shareBtn); playShareSound(); shareBtn.classList.add('shared'); });
+    t(8500, () => { if (mouse) mouse.style.opacity = '0'; });
+    t(10000, () => { state.isPlaying = false; });
+  }
+}
+
+function clearVideoTimers() {
+  state.videoTimers.forEach(id => clearTimeout(id));
+  state.videoTimers = [];
+  state.isPlaying = false;
+}
+
+// === 首頁 ===
+function switchHomeTab(tab) {
+  document.querySelectorAll('.home-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  document.getElementById('image-templates').classList.toggle('hidden', tab !== 'image');
+  document.getElementById('video-templates').classList.toggle('hidden', tab !== 'video');
+}
+
+function renderTemplateCards() {
+  const imgGrid = document.getElementById('image-templates');
+  imgGrid.innerHTML = Object.entries(imageTemplates).map(([key, tpl]) => `
+    <div class="template-card reveal" onclick="openImageEditor('${key}')">
+      <div class="preview"><div class="preview-mini-wrap" id="preview-img-${key}"></div><div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent"></div><div class="absolute bottom-4 left-4 right-4 z-10"><div class="text-xs font-mono opacity-70 mb-1" style="color:${tpl.accent};">${tpl.tag}</div><div class="text-2xl font-black">${tpl.name}</div></div><div class="absolute top-4 right-4 z-10 flex gap-2"><span class="text-[10px] px-2 py-1 rounded bg-white/10 backdrop-blur border border-white/20">INTRO</span><span class="text-[10px] px-2 py-1 rounded bg-white/10 backdrop-blur border border-white/20">OUTRO</span></div></div>
+      <div class="p-5"><p class="text-sm text-[var(--muted)] leading-relaxed mb-4">${tpl.desc}</p><div class="flex items-center justify-between"><div class="text-xs text-[var(--muted)]">點擊開始編輯</div><div class="text-sm font-semibold flex items-center gap-1" style="color:${tpl.accent};">開始<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div></div></div>
+    </div>`).join('');
+  Object.keys(imageTemplates).forEach(key => {
+    const c = document.getElementById(`preview-img-${key}`);
+    c.innerHTML = renderImageTemplate(key, 'intro', { avatar: `https://picsum.photos/seed/preview-${key}/200/200.jpg`, channelName: imageTemplates[key].name, tagline: 'SUBSCRIBE FOR MORE' }, true, {});
+  });
+
+  const vidGrid = document.getElementById('video-templates');
+  vidGrid.innerHTML = Object.entries(videoTemplates).map(([key, tpl]) => `
+    <div class="template-card reveal" onclick="openVideoEditor('${key}')">
+      <div class="preview" style="background:#0f0f0f;">
+        <div class="preview-mini-wrap" id="preview-vid-${key}"></div>
+        <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent"></div>
+        <div class="absolute bottom-4 left-4 right-4 z-10"><div class="text-xs font-mono opacity-70 mb-1" style="color:${tpl.accent};">${tpl.tag}</div><div class="text-2xl font-black">${tpl.name}</div></div>
+        <div class="absolute top-4 right-4 z-10"><span class="text-[10px] px-2 py-1 rounded bg-[var(--accent)]/20 backdrop-blur border border-[var(--accent)]/30 text-[var(--accent)]">VIDEO</span></div>
+      </div>
+      <div class="p-5"><p class="text-sm text-[var(--muted)] leading-relaxed mb-4">${tpl.desc}</p><div class="flex items-center justify-between"><div class="text-xs text-[var(--muted)]">點擊開始編輯</div><div class="text-sm font-semibold flex items-center gap-1" style="color:${tpl.accent};">開始<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div></div></div>
+    </div>`).join('');
+  Object.keys(videoTemplates).forEach(key => {
+    const c = document.getElementById(`preview-vid-${key}`);
+    c.innerHTML = renderVideoTemplate(key, { avatar: `https://picsum.photos/seed/vidpreview-${key}/200/200.jpg`, channelName: 'YOUR CHANNEL' }, {});
+  });
+}
+
+// === 編輯器 ===
+function openImageEditor(key) {
+  state.templateType = 'image';
+  state.currentTemplate = key;
+  state.currentMode = 'intro';
+  state.custom = { bgColor: null, textColor: null, btnColor: null, avatarShape: 'circle' };
+  document.getElementById('home').classList.add('hidden');
+  document.getElementById('editor').classList.remove('hidden');
+  document.getElementById('mode-switcher').style.display = '';
+  document.getElementById('btn-webm').classList.add('hidden');
+  document.getElementById('btn-play').classList.add('hidden');
+  document.getElementById('custom-wrapper').style.display = '';
+  document.getElementById('deco-wrapper').style.display = '';
+  document.getElementById('hint-extra').innerHTML = '· 拖曳素材移動 · 滾輪縮放';
+  renderCanvas();
+  renderDecorationsGrid();
+  window.scrollTo(0, 0);
+}
+
+function openVideoEditor(key) {
+  state.templateType = 'video';
+  state.currentTemplate = key;
+  state.custom = { bgColor: null, textColor: null, btnColor: null, avatarShape: 'circle' };
+  document.getElementById('home').classList.add('hidden');
+  document.getElementById('editor').classList.remove('hidden');
+  document.getElementById('mode-switcher').style.display = 'none';
+  document.getElementById('btn-webm').classList.remove('hidden');
+  document.getElementById('btn-play').classList.remove('hidden');
+  document.getElementById('custom-wrapper').style.display = '';
+  document.getElementById('deco-wrapper').style.display = 'none';
+  document.getElementById('hint-extra').innerHTML = '· 點播放動畫看效果 · 錄製 WebM 匯出影片';
+  renderCanvas();
+  window.scrollTo(0, 0);
+  setTimeout(() => playVideoSequence(), 800);
+}
+
+function goHome() {
+  clearVideoTimers();
+  document.getElementById('editor').classList.add('hidden');
+  document.getElementById('home').classList.remove('hidden');
+  window.scrollTo(0, 0);
+}
+
+function switchMode(mode) {
+  if (state.currentMode === mode) return;
+  state.currentMode = mode;
+  renderCanvas();
+}
+
+function renderCanvas() {
+  const canvas = document.getElementById('canvas');
+  let savedLayer = canvas.querySelector('.decoration-layer');
+  const savedDecos = savedLayer ? savedLayer.innerHTML : '';
+
+  if (state.templateType === 'image') {
+    canvas.innerHTML = renderImageTemplate(state.currentTemplate, state.currentMode, state.data, false, state.custom);
+    document.getElementById('current-tpl-name').textContent = imageTemplates[state.currentTemplate].name;
+    document.querySelectorAll('[data-mode]').forEach(btn => btn.classList.toggle('active', btn.dataset.mode === state.currentMode));
+    const layer = document.createElement('div');
+    layer.className = 'decoration-layer';
+    layer.innerHTML = savedDecos;
+    canvas.appendChild(layer);
+    bindEditableEvents();
+    rebindDecorations();
+  } else {
+    canvas.innerHTML = renderVideoTemplate(state.currentTemplate, state.data, state.custom);
+    document.getElementById('current-tpl-name').textContent = videoTemplates[state.currentTemplate].name;
+    bindEditableEvents();
+  }
+  updateCustomPanel();
+}
+
+function bindEditableEvents() {
+  const canvas = document.getElementById('canvas');
+  canvas.querySelectorAll('[data-target]').forEach(el => {
+    el.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      state.editingTarget = el.dataset.target;
+      document.getElementById('avatar-upload').click();
+    });
+  });
+  canvas.querySelectorAll('[contenteditable="true"]').forEach(el => {
+    el.addEventListener('focus', () => {
+      requestAnimationFrame(() => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel.removeAllRanges(); sel.addRange(range);
+      });
+    });
+    el.addEventListener('blur', () => {
+      const field = el.dataset.field;
+      const value = el.textContent.trim();
+      if (field === 'channelName') state.data.channelName = value;
+      else if (field === 'tagline') state.data.tagline = value;
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); el.blur(); }
+      else if (e.key === 'Escape') el.blur();
+    });
+  });
+}
+
+// === 自訂面板 ===
+function renderCustomPanel() {
+  document.getElementById('bg-colors').innerHTML = bgColors.map(c => `<div class="color-swatch" style="background:${c}" data-color="${c}" data-type="bg"></div>`).join('') + `<div class="color-swatch custom"><input type="color" data-type="bg-custom"></div>`;
+  document.getElementById('text-colors').innerHTML = textColors.map(c => `<div class="color-swatch" style="background:${c}" data-color="${c}" data-type="text"></div>`).join('') + `<div class="color-swatch custom"><input type="color" data-type="text-custom"></div>`;
+  document.getElementById('btn-colors').innerHTML = btnColors.map(c => `<div class="color-swatch" style="background:${c}" data-color="${c}" data-type="btn"></div>`).join('') + `<div class="color-swatch custom"><input type="color" data-type="btn-custom"></div>`;
+  document.querySelectorAll('.color-swatch[data-color]').forEach(el => {
+    el.addEventListener('click', () => { state.custom[el.dataset.type + 'Color'] = el.dataset.color; renderCanvas(); });
+  });
+  document.querySelectorAll('input[type="color"][data-type]').forEach(el => {
+    el.addEventListener('input', () => { state.custom[el.dataset.type.replace('-custom','') + 'Color'] = el.value; renderCanvas(); });
+  });
+  document.querySelectorAll('.shape-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.shape-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.custom.avatarShape = btn.dataset.shape;
+      renderCanvas();
+    });
+  });
+}
+
+function updateCustomPanel() {
+  document.querySelectorAll('.color-swatch[data-color]').forEach(el => {
+    el.classList.toggle('active', state.custom[el.dataset.type + 'Color'] === el.dataset.color);
+  });
+}
+
+// === 頭像上傳 ===
+document.getElementById('avatar-upload').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async (ev) => {
+    if (state.editingTarget === 'avatar') {
+      showToast('AI 去背中...', true);
+      try {
+        const cutoutUrl = await removeBackgroundAI(ev.target.result);
+        state.data.avatar = cutoutUrl;
+        renderCanvas();
+        showToast('頭像已去背並更換');
+      } catch {
+        state.data.avatar = ev.target.result;
+        renderCanvas();
+        showToast('已更換頭像');
+      }
+    }
+    state.editingTarget = null;
+    e.target.value = '';
+  };
+  reader.readAsDataURL(file);
+});
+
+// === 素材庫 ===
+function renderDecorationsGrid() {
+  const grid = document.getElementById('decorations-grid');
+  const filtered = state.currentCategory === 'all' ? decorations : decorations.filter(d => d.cat === state.currentCategory);
+  const uploadBtn = `<label class="deco-upload"><input type="file" accept="image/*" id="deco-file-input"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg><span class="deco-name">上傳圖片</span></label>`;
+  grid.innerHTML = uploadBtn + filtered.map(d => `<button class="deco-item" onclick="addDecoration('${d.id}')" style="color:${d.color}">${d.svg}<span class="deco-name" style="color:var(--muted)">${d.name}</span></button>`).join('');
+  const fi = document.getElementById('deco-file-input');
+  if (fi) fi.addEventListener('change', (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = (ev) => addImageDecoration(ev.target.result);
+    r.readAsDataURL(f); e.target.value = '';
+  });
+}
+
+document.getElementById('deco-categories').addEventListener('click', (e) => {
+  const btn = e.target.closest('.deco-cat'); if (!btn) return;
+  document.querySelectorAll('.deco-cat').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active'); state.currentCategory = btn.dataset.cat;
+  renderDecorationsGrid();
+});
+
+function addDecoration(id) {
+  const deco = decorations.find(d => d.id === id); if (!deco) return;
+  const canvas = document.getElementById('canvas');
+  const layer = canvas.querySelector('.decoration-layer'); if (!layer) return;
+  const w = document.createElement('div');
+  w.className = 'added-decoration';
+  w.style.left = (20 + Math.random()*50) + '%';
+  w.style.top = (20 + Math.random()*50) + '%';
+  w.style.color = deco.color;
+  w.innerHTML = deco.svg + '<button class="deco-remove">×</button>';
+  layer.appendChild(w);
+  bindDraggable(w); bindRemove(w);
+  showToast(`已加入 ${deco.name}`);
+}
+
+function addImageDecoration(url) {
+  const canvas = document.getElementById('canvas');
+  const layer = canvas.querySelector('.decoration-layer'); if (!layer) return;
+  const w = document.createElement('div');
+  w.className = 'added-decoration';
+  w.style.left = (20 + Math.random()*50) + '%';
+  w.style.top = (20 + Math.random()*50) + '%';
+  w.innerHTML = `<img src="${url}" alt=""><button class="deco-remove">×</button>`;
+  layer.appendChild(w);
+  bindDraggable(w); bindRemove(w);
+  showToast('已加入自訂圖片');
+}
+
+function bindDraggable(el) {
+  let dragging = false, sx, sy, il, it;
+  const start = (cx, cy) => { dragging = true; el.classList.add('dragging'); sx = cx; sy = cy; il = parseFloat(el.style.left); it = parseFloat(el.style.top); };
+  const move = (cx, cy) => {
+    if (!dragging) return;
+    const r = document.getElementById('canvas').getBoundingClientRect();
+    el.style.left = Math.max(0, Math.min(92, il + ((cx-sx)/r.width)*100)) + '%';
+    el.style.top = Math.max(0, Math.min(92, it + ((cy-sy)/r.height)*100)) + '%';
+  };
+  const end = () => { if (dragging) { dragging = false; el.classList.remove('dragging'); } };
+  el.addEventListener('mousedown', e => { if (e.target.classList.contains('deco-remove')) return; start(e.clientX, e.clientY); e.preventDefault(); });
+  el.addEventListener('touchstart', e => { if (e.target.classList.contains('deco-remove')) return; const t = e.touches[0]; start(t.clientX, t.clientY); }, { passive: true });
+  document.addEventListener('mousemove', e => move(e.clientX, e.clientY));
+  document.addEventListener('touchmove', e => { if (!dragging) return; const t = e.touches[0]; move(t.clientX, t.clientY); }, { passive: true });
+  document.addEventListener('mouseup', end);
+  document.addEventListener('touchend', end);
+  let scale = 1;
+  el.addEventListener('wheel', e => { e.preventDefault(); scale = Math.max(0.4, Math.min(3, scale + (e.deltaY > 0 ? -0.1 : 0.1))); el.style.transform = `scale(${scale})`; }, { passive: false });
+}
+
+function bindRemove(el) {
+  const btn = el.querySelector('.deco-remove');
+  if (btn) btn.addEventListener('click', e => {
+    e.stopPropagation(); playClickSound();
+    el.style.transform = 'scale(0)'; el.style.transition = 'transform 0.2s, opacity 0.2s'; el.style.opacity = '0';
+    setTimeout(() => el.remove(), 200);
+  });
+}
+
+function rebindDecorations() {
+  document.getElementById('canvas').querySelectorAll('.added-decoration').forEach(el => { bindDraggable(el); bindRemove(el); });
+}
+
+function clearAllDecorations() {
+  const layer = document.getElementById('canvas').querySelector('.decoration-layer');
+  if (layer && layer.children.length > 0) {
+    layer.querySelectorAll('.added-decoration').forEach((el, i) => {
+      setTimeout(() => { el.style.transform = 'scale(0)'; el.style.transition = 'transform 0.2s, opacity 0.2s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 200); }, i * 30);
+    });
+    showToast('已清除所有素材');
+  }
+}
+
+// === 下載 ===
+async function downloadImage(format) {
+  const canvas = document.getElementById('canvas');
+  showToast('正在生成圖片...');
+  canvas.querySelectorAll('.editable-hint, .deco-remove').forEach(el => el.style.display = 'none');
+  try {
+    const result = await html2canvas(canvas, { backgroundColor: format === 'jpg' ? '#000' : null, scale: 2, useCORS: true, allowTaint: true, logging: false });
+    const link = document.createElement('a');
+    const name = (state.templateType === 'video' ? videoTemplates[state.currentTemplate].name : imageTemplates[state.currentTemplate].name).replace(/\s/g, '_');
+    link.download = `${name}.${format}`;
+    link.href = result.toDataURL(`image/${format === 'jpg' ? 'jpeg' : 'png'}`, 0.95);
+    link.click();
+    showToast('下載完成!');
+  } catch { showToast('下載失敗'); }
+  canvas.querySelectorAll('.editable-hint, .deco-remove').forEach(el => el.style.display = '');
+}
+
+async function downloadVideo() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { showToast('瀏覽器不支援錄影'); return; }
+  showToast('請選擇「此分頁」開始錄製', true);
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { cursor: 'always' }, audio: false });
+  } catch { showToast('錄影已取消'); return; }
+
+  const recorder = new MediaRecorder(stream);
+  const chunks = [];
+  recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+  recorder.onstop = () => {
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const name = videoTemplates[state.currentTemplate].name.replace(/\s/g, '_');
+    a.href = url; a.download = `${name}.webm`; a.click();
+    URL.revokeObjectURL(url);
+    showToast('影片下載完成!');
+  };
+
+  recorder.start();
+  clearVideoTimers();
+  state.isPlaying = false;
+  playVideoSequence();
+
+  const duration = state.currentTemplate === 'subscribe' ? 11000 : 7500;
+  stream.getVideoTracks()[0].addEventListener('ended', () => { if (recorder.state !== 'inactive') recorder.stop(); });
+  setTimeout(() => {
+    if (recorder.state !== 'inactive') { recorder.stop(); stream.getTracks().forEach(t => t.stop()); }
+  }, duration);
+}
+
+// === 開啟乾淨網頁（擺脫沙盒限制）===
+function getCleanHtmlString() {
+  const clone = document.documentElement.cloneNode(true);
+  
+  clone.querySelectorAll('script').forEach(s => {
+    const text = s.textContent || '';
+    if (text.includes('Z_CDN_WHITELIST') || text.includes('z_proxyCdnUrl') || text.includes('Z_removeInlineOnclick') || text.includes('Z_rawCreateElement') || text.includes('z_originalFetch') || text.includes('MutationObserver')) {
+      s.remove();
+      return;
+    }
+  });
+
+  clone.querySelectorAll('style').forEach(s => {
+    const text = s.textContent || '';
+    if (text.includes('--tw-border-spacing-x') || text.includes('Tailwind CSS') || text.includes('Z_CDN_WHITELIST') || text.includes('tailwindcss v')) {
+      s.remove();
+    }
+  });
+
+  clone.querySelectorAll('[src], [href]').forEach(el => {
+    ['src', 'href'].forEach(attr => {
+      if (el.hasAttribute(attr)) {
+        let val = el.getAttribute(attr);
+        if (val.includes('https://artifacts-cdn.chatglm.site/')) {
+          val = val.replace('https://artifacts-cdn.chatglm.site/', '');
+          el.setAttribute(attr, val);
+        }
+      }
+    });
+  });
+
+  return '<!DOCTYPE html>\n' + clone.outerHTML;
+}
+
+function openCleanWindow() {
+  const htmlString = getCleanHtmlString();
+  const newWin = window.open('', '_blank');
+  if (!newWin) {
+    showToast('請允許瀏覽器的彈出視窗，或直接按 Ctrl+S 另存網頁');
+    return;
+  }
+  newWin.document.open();
+  newWin.document.write(htmlString);
+  newWin.document.close();
+  showToast('已在新視窗開啟乾淨網頁！');
+}
+
+// === Toast ===
+let toastTimer;
+function showToast(msg, loading) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.toggle('loading', !!loading); t.classList.add('show');
+  clearTimeout(toastTimer);
+  if (!loading) toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// === 初始化 ===
+const observer = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('in'); }), { threshold: 0.1 });
+document.addEventListener('DOMContentLoaded', () => {
+  renderTemplateCards();
+  renderCustomPanel();
+  renderDecorationsGrid();
+  document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+});
+</script>
+</body>
+</html>
